@@ -199,6 +199,39 @@ RSpec.describe Errmine::Railtie do
       expect(reported_description).not_to include('PL61')
     end
 
+    it 'filters nested values whose keys match filter_parameters' do
+      params = { 'user' => { 'password' => 'hunter2', 'name' => 'Ann' }, 'list' => [{ 'otp' => '1' }] }
+
+      record(context: { params: params })
+
+      expect(reported_description).to include('[FILTERED]').and include('Ann')
+      expect(reported_description).not_to include('hunter2')
+      expect(reported_description).not_to include('"otp" => "1"')
+    end
+
+    it 'shows tags and assigned_to_id as lines instead of using them as options' do
+      record(context: { tags: { feature: 'checkout' }, assigned_to_id: 'ops-team' })
+
+      expect(WebMock).to(have_requested(:post, %r{redmine\.example\.com/issues\.json}).with do |request|
+        issue = JSON.parse(request.body)['issue']
+        issue['description'].include?('**Tags:** {feature: "checkout"}') &&
+          issue['description'].include?('**Assigned_to_id:** ops-team') &&
+          !issue.key?('tag_list') && !issue.key?('assigned_to_id')
+      end)
+    end
+
+    it 'skips nil context values' do
+      record(context: { section: nil })
+
+      expect(reported_description).not_to include('**Section:**')
+    end
+
+    it 'keeps controller and job values that are not a controller or a job' do
+      record(context: { controller: 'admin', job: 'nightly' })
+
+      expect(reported_description).to include('**Controller:** admin').and include('**Job:** nightly')
+    end
+
     it 'does not report handled errors' do
       reporter.handle(context: { section: 'admin' }) { raise ArgumentError, 'boom' }
 

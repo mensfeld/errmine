@@ -20,6 +20,9 @@ module Errmine
 
     # Error subscriber for Rails 7+ Error Reporting API
     class ErrorSubscriber
+      # Context keys that Errmine.notify reads as options; from Rails they are only shown in the issue
+      NOTIFY_OPTIONS = %w[tags assigned_to_id].freeze
+
       # Called by Rails when an error is reported
       #
       # @param error [Exception] the reported error
@@ -33,7 +36,10 @@ module Errmine
 
         errmine_context = {}
         context.each do |key, value|
-          errmine_context[key] = context_value(key, value) unless value.nil?
+          next if value.nil?
+
+          errmine_key = NOTIFY_OPTIONS.include?(key.to_s) ? key.to_s : key
+          errmine_context[errmine_key] = context_value(key, value)
         end
         errmine_context[:source] = source if source
         errmine_context[:severity] = severity if severity
@@ -53,10 +59,26 @@ module Errmine
       def context_value(key, value)
         return Middleware::FILTERED if Errmine.configuration.filter_parameter?(key.to_s)
 
-        case key.to_sym
-        when :user then value.to_s
-        when :controller then describe_controller(value)
-        when :job then describe_job(value)
+        case key.to_s
+        when 'user' then value.to_s
+        when 'controller' then describe_controller(value)
+        when 'job' then describe_job(value)
+        else filter_nested(value)
+        end
+      end
+
+      # Filters the values of nested Hash keys that match filter_parameters
+      #
+      # @param value [Object] a context value
+      # @return [Object] the value with nested sensitive values filtered
+      def filter_nested(value)
+        case value
+        when Hash
+          value.to_h do |key, nested|
+            filtered = Errmine.configuration.filter_parameter?(key.to_s)
+            [key, filtered ? Middleware::FILTERED : filter_nested(nested)]
+          end
+        when Array then value.map { |nested| filter_nested(nested) }
         else value
         end
       end

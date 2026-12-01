@@ -122,7 +122,8 @@ Errmine automatically subscribes to Rails' error reporting API via a Railtie. Un
 
 - Only unhandled reports are sent, whatever their severity. Handled reports are ignored: `Rails.error.handle`, `Rails.error.report` with its default `handled: true`, `Rails.error.unexpected` (in production), and Active Job `discard_on`/`retry_on` with `report: true`
 - The issue gets the context that Rails passes: `**Controller:**` with the controller class and action (for example `UsersController#show`), `**Job:**` with the job class (without its arguments), and one `**Key:** value` line for every other key, for example from `Rails.error.set_context` or `Rails.error.record(context: { section: 'admin' })`. It also gets `**Source:**` and `**Severity:**` lines
-- The value of each context key that matches `filter_parameters` is replaced with `[FILTERED]`
+- The value of each context key that matches `filter_parameters` is replaced with `[FILTERED]`, also for keys of nested hashes (for example `params: { user: { password: '...' } }`)
+- `tags` and `assigned_to_id` from the Rails context are shown as lines only: they do not set the issue's tags or assignee as they do in `Errmine.notify`
 - Rails does not pass the request URL to the subscriber. Add `Errmine::Middleware` (below) to get `**URL:**` and `**Method:**` lines for controller errors
 
 ### Rack Middleware
