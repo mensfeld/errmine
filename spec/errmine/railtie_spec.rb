@@ -209,6 +209,19 @@ RSpec.describe Errmine::Railtie do
       expect(reported_description).not_to include('"otp" => "1"')
     end
 
+    it 'filters nested values of ActionController::Parameters-like values' do
+      params_class = Struct.new(:params) do
+        def to_unsafe_h = params
+
+        def to_s = params.to_s
+      end
+
+      record(context: { params: params_class.new({ 'user' => { 'password' => 'hunter2', 'name' => 'Ann' } }) })
+
+      expect(reported_description).to include('[FILTERED]').and include('Ann')
+      expect(reported_description).not_to include('hunter2')
+    end
+
     it 'shows tags and assigned_to_id as lines instead of using them as options' do
       record(context: { tags: { feature: 'checkout' }, assigned_to_id: 'ops-team' })
 

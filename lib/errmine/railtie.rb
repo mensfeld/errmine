@@ -67,11 +67,13 @@ module Errmine
         end
       end
 
-      # Filters the values of nested Hash keys that match filter_parameters
+      # Filters the values of nested Hash (or ActionController::Parameters) keys that match filter_parameters
       #
       # @param value [Object] a context value
       # @return [Object] the value with nested sensitive values filtered
       def filter_nested(value)
+        value = value.to_unsafe_h if value.respond_to?(:to_unsafe_h)
+
         case value
         when Hash
           value.to_h do |key, nested|
