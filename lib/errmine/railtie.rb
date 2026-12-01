@@ -32,14 +32,47 @@ module Errmine
         return if handled
 
         errmine_context = {}
-        errmine_context[:url] = context[:url] if context[:url]
-        errmine_context[:user] = context[:user]&.to_s if context[:user]
+        context.each do |key, value|
+          errmine_context[key] = context_value(key, value) unless value.nil?
+        end
         errmine_context[:source] = source if source
         errmine_context[:severity] = severity if severity
 
         Errmine.notify(error, errmine_context)
       rescue StandardError => e
         warn "[Errmine] Error subscriber failed: #{e.message}"
+      end
+
+      private
+
+      # Prepares a Rails context value for the issue
+      #
+      # @param key [Symbol, String] the context key
+      # @param value [Object] the context value
+      # @return [Object] the value to report
+      def context_value(key, value)
+        return Middleware::FILTERED if Errmine.configuration.filter_parameter?(key.to_s)
+
+        case key.to_sym
+        when :user then value.to_s
+        when :controller then describe_controller(value)
+        when :job then describe_job(value)
+        else value
+        end
+      end
+
+      # @param controller [Object] the controller Rails passes in the context
+      # @return [Object] the controller class and action, e.g. "UsersController#show"
+      def describe_controller(controller)
+        return controller unless controller.respond_to?(:action_name)
+
+        "#{controller.class.name}##{controller.action_name}"
+      end
+
+      # @param job [Object] the job Rails passes in the context
+      # @return [Object] the job class, without its arguments
+      def describe_job(job)
+        job.respond_to?(:job_id) ? job.class.name : job
       end
     end
   end

@@ -1,5 +1,9 @@
 # frozen_string_literal: true
 
+require 'active_support'
+require 'active_support/error_reporter'
+require 'active_support/execution_context'
+
 # Minimal stand-in for Rails, so the Railtie loads without a Rails app
 module Rails
   class << self
@@ -111,6 +115,94 @@ RSpec.describe Errmine::Railtie do
 
       expect { subscriber.report(error, handled: false, severity: :error) }.not_to raise_error
       expect(subscriber).to have_received(:warn).with('[Errmine] Error subscriber failed: boom')
+    end
+  end
+
+  describe 'ErrorSubscriber with ActiveSupport::ErrorReporter' do
+    let(:reporter) { ActiveSupport::ErrorReporter.new(described_class::ErrorSubscriber.new) }
+    let(:controller_class) do
+      Class.new do
+        def self.name = 'BoomController'
+
+        def action_name = 'show'
+      end
+    end
+    let(:job_class) do
+      Class.new do
+        def self.name = 'BoomJob'
+
+        def job_id = 'abc-123'
+
+        def arguments = ['secret argument']
+      end
+    end
+
+    before do
+      configure_errmine
+
+      stub_request(:get, %r{redmine\.example\.com/issues\.json})
+        .to_return(status: 200, body: { 'issues' => [] }.to_json, headers: { 'Content-Type' => 'application/json' })
+      stub_request(:post, %r{redmine\.example\.com/issues\.json})
+        .to_return(status: 201, body: { 'issue' => { 'id' => 1 } }.to_json)
+    end
+
+    after { ActiveSupport::ExecutionContext.clear }
+
+    def reported_description
+      description = nil
+      expect(WebMock).to(have_requested(:post, %r{redmine\.example\.com/issues\.json}).with do |request|
+        description = JSON.parse(request.body)['issue']['description']
+      end)
+      description
+    end
+
+    def record(context: {})
+      reporter.record(context: context) { raise ArgumentError, 'boom' }
+    rescue ArgumentError
+      nil
+    end
+
+    it 'shows the controller class and action that Rails sets in the execution context' do
+      ActiveSupport::ExecutionContext[:controller] = controller_class.new
+
+      reporter.report(sample_exception, handled: false, source: 'application.action_dispatch')
+
+      expect(reported_description).to include('**Controller:** BoomController#show')
+        .and include('**Source:** application.action_dispatch')
+        .and include('**Severity:** error')
+    end
+
+    it 'shows the job class without its arguments' do
+      ActiveSupport::ExecutionContext[:job] = job_class.new
+
+      reporter.report(sample_exception, handled: false)
+
+      expect(reported_description).to include('**Job:** BoomJob')
+      expect(reported_description).not_to include('secret argument')
+    end
+
+    it 'keeps custom context keys' do
+      record(context: { user: 'u@x', section: 'admin' })
+
+      expect(reported_description).to include('**User:** u@x').and include('**Section:** admin')
+    end
+
+    it 'filters the values of context keys that match filter_parameters' do
+      Errmine.configuration.filter_parameters += [:iban]
+
+      record(context: { api_token: 'tok-value', iban: 'PL61', section: 'admin' })
+
+      expect(reported_description).to include('**Api_token:** [FILTERED]')
+        .and include('**Iban:** [FILTERED]')
+        .and include('**Section:** admin')
+      expect(reported_description).not_to include('tok-value')
+      expect(reported_description).not_to include('PL61')
+    end
+
+    it 'does not report handled errors' do
+      reporter.handle(context: { section: 'admin' }) { raise ArgumentError, 'boom' }
+
+      expect(WebMock).not_to have_requested(:post, %r{redmine\.example\.com/issues\.json})
     end
   end
 end
