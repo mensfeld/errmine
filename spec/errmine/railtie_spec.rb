@@ -122,18 +122,32 @@ RSpec.describe Errmine::Railtie do
     let(:reporter) { ActiveSupport::ErrorReporter.new(described_class::ErrorSubscriber.new) }
     let(:controller_class) do
       Class.new do
-        def self.name = 'BoomController'
+        class << self
+          def name
+            'BoomController'
+          end
+        end
 
-        def action_name = 'show'
+        def action_name
+          'show'
+        end
       end
     end
     let(:job_class) do
       Class.new do
-        def self.name = 'BoomJob'
+        class << self
+          def name
+            'BoomJob'
+          end
+        end
 
-        def job_id = 'abc-123'
+        def job_id
+          'abc-123'
+        end
 
-        def arguments = ['secret argument']
+        def arguments
+          ['secret argument']
+        end
       end
     end
 
@@ -148,18 +162,20 @@ RSpec.describe Errmine::Railtie do
 
     after { ActiveSupport::ExecutionContext.clear }
 
-    def reported_description
-      description = nil
-      expect(WebMock).to(have_requested(:post, %r{redmine\.example\.com/issues\.json}).with do |request|
-        description = JSON.parse(request.body)['issue']['description']
-      end)
-      description
-    end
-
     def record(context: {})
       reporter.record(context: context) { raise ArgumentError, 'boom' }
     rescue ArgumentError
       nil
+    end
+
+    def expect_described(*texts)
+      expect(WebMock).to(have_requested(:post, %r{redmine\.example\.com/issues\.json})
+        .with { |req| texts.all? { |text| JSON.parse(req.body)['issue']['description'].include?(text) } })
+    end
+
+    def expect_not_described(text)
+      expect(WebMock).not_to(have_requested(:post, %r{redmine\.example\.com/issues\.json})
+        .with { |req| JSON.parse(req.body)['issue']['description'].include?(text) })
     end
 
     it 'shows the controller class and action that Rails sets in the execution context' do
@@ -167,9 +183,9 @@ RSpec.describe Errmine::Railtie do
 
       reporter.report(sample_exception, handled: false, source: 'application.action_dispatch')
 
-      expect(reported_description).to include('**Controller:** BoomController#show')
-        .and include('**Source:** application.action_dispatch')
-        .and include('**Severity:** error')
+      expect_described(
+        '**Controller:** BoomController#show', '**Source:** application.action_dispatch', '**Severity:** error'
+      )
     end
 
     it 'shows the job class without its arguments' do
@@ -177,14 +193,14 @@ RSpec.describe Errmine::Railtie do
 
       reporter.report(sample_exception, handled: false)
 
-      expect(reported_description).to include('**Job:** BoomJob')
-      expect(reported_description).not_to include('secret argument')
+      expect_described('**Job:** BoomJob')
+      expect_not_described('secret argument')
     end
 
     it 'keeps custom context keys' do
       record(context: { user: 'u@x', section: 'admin' })
 
-      expect(reported_description).to include('**User:** u@x').and include('**Section:** admin')
+      expect_described('**User:** u@x', '**Section:** admin')
     end
 
     it 'filters the values of context keys that match filter_parameters' do
@@ -192,11 +208,9 @@ RSpec.describe Errmine::Railtie do
 
       record(context: { api_token: 'tok-value', iban: 'PL61', section: 'admin' })
 
-      expect(reported_description).to include('**Api_token:** [FILTERED]')
-        .and include('**Iban:** [FILTERED]')
-        .and include('**Section:** admin')
-      expect(reported_description).not_to include('tok-value')
-      expect(reported_description).not_to include('PL61')
+      expect_described('**Api_token:** [FILTERED]', '**Iban:** [FILTERED]', '**Section:** admin')
+      expect_not_described('tok-value')
+      expect_not_described('PL61')
     end
 
     it 'filters nested values whose keys match filter_parameters' do
@@ -204,22 +218,26 @@ RSpec.describe Errmine::Railtie do
 
       record(context: { params: params })
 
-      expect(reported_description).to include('[FILTERED]').and include('Ann')
-      expect(reported_description).not_to include('hunter2')
-      expect(reported_description).not_to include('"otp" => "1"')
+      expect_described('[FILTERED]', 'Ann')
+      expect_not_described('hunter2')
+      expect_not_described('"otp" => "1"')
     end
 
     it 'filters nested values of ActionController::Parameters-like values' do
       params_class = Struct.new(:params) do
-        def to_unsafe_h = params
+        def to_unsafe_h
+          params
+        end
 
-        def to_s = params.to_s
+        def to_s
+          params.to_s
+        end
       end
 
       record(context: { params: params_class.new({ 'user' => { 'password' => 'hunter2', 'name' => 'Ann' } }) })
 
-      expect(reported_description).to include('[FILTERED]').and include('Ann')
-      expect(reported_description).not_to include('hunter2')
+      expect_described('[FILTERED]', 'Ann')
+      expect_not_described('hunter2')
     end
 
     it 'shows tags and assigned_to_id as lines instead of using them as options' do
@@ -236,13 +254,14 @@ RSpec.describe Errmine::Railtie do
     it 'skips nil context values' do
       record(context: { section: nil })
 
-      expect(reported_description).not_to include('**Section:**')
+      expect_described('**Message:** boom')
+      expect_not_described('**Section:**')
     end
 
     it 'keeps controller and job values that are not a controller or a job' do
       record(context: { controller: 'admin', job: 'nightly' })
 
-      expect(reported_description).to include('**Controller:** admin').and include('**Job:** nightly')
+      expect_described('**Controller:** admin', '**Job:** nightly')
     end
 
     it 'does not report handled errors' do

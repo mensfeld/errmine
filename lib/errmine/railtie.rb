@@ -85,6 +85,8 @@ module Errmine
         end
       end
 
+      # Describes the controller Rails passes in the context
+      #
       # @param controller [Object] the controller Rails passes in the context
       # @return [Object] the controller class and action, e.g. "UsersController#show"
       def describe_controller(controller)
@@ -93,6 +95,8 @@ module Errmine
         "#{controller.class.name}##{controller.action_name}"
       end
 
+      # Describes the job Rails passes in the context
+      #
       # @param job [Object] the job Rails passes in the context
       # @return [Object] the job class, without its arguments
       def describe_job(job)

@@ -6,7 +6,7 @@ module Errmine
   # Rack middleware that catches exceptions and reports them to Redmine.
   # Re-raises the exception after reporting to allow normal error handling.
   class Middleware
-    # Replacement for the value of a filtered query parameter
+    # Replacement for the value of a filtered query parameter or Rails error context key
     FILTERED = '[FILTERED]'
 
     # Creates a new middleware instance
