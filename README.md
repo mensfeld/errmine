@@ -112,13 +112,19 @@ end
 | `assigned_to_id` | `nil` | Redmine user ID that new issues are assigned to. When `nil`, Errmine sends no assignee and Redmine uses the project's default |
 | `enabled` | `true` | Enable/disable notifications and custom issues |
 | `cooldown` | `300` | Seconds between same-error notifications (after a failed report, the next occurrence is reported after 60 seconds, or after the cooldown if it is shorter) |
-| `filter_parameters` | `%w[passw email secret token _key crypt salt certificate otp ssn cvv cvc]` | Query parameter names whose values the middleware replaces with `[FILTERED]`. Strings and symbols match any part of the name, case-insensitively; regexps match with `match?`. In Rails, the app's `config.filter_parameters` (strings, symbols, regexps; procs are skipped) is added after initialization |
+| `filter_parameters` | `%w[passw email secret token _key crypt salt certificate otp ssn cvv cvc]` | Query parameter names whose values the middleware replaces with `[FILTERED]`, and Rails error context keys whose values the Rails 7+ subscriber replaces with `[FILTERED]`. Strings and symbols match any part of the name, case-insensitively; regexps match with `match?`. In Rails, the app's `config.filter_parameters` (strings, symbols, regexps; procs are skipped) is added after initialization |
 
 ## Usage
 
 ### Rails 7+ (Automatic)
 
 Errmine automatically subscribes to Rails' error reporting API via a Railtie. Unhandled exceptions are reported automatically. No additional setup required.
+
+- Only unhandled reports are sent, whatever their severity. Handled reports are ignored: `Rails.error.handle`, `Rails.error.report` with its default `handled: true`, `Rails.error.unexpected` (in production), and Active Job `discard_on`/`retry_on` with `report: true`
+- The issue gets the context that Rails passes: `**Controller:**` with the controller class and action (for example `UsersController#show`), `**Job:**` with the job class (without its arguments), and one `**Key:** value` line for every other key, for example from `Rails.error.set_context` or `Rails.error.record(context: { section: 'admin' })`. It also gets `**Source:**` and `**Severity:**` lines
+- The value of each context key that matches `filter_parameters` is replaced with `[FILTERED]`, also for keys of nested hashes and `ActionController::Parameters` (for example `params: { user: { password: '...' } }`)
+- `tags` and `assigned_to_id` from the Rails context are shown as lines only: they do not set the issue's tags or assignee as they do in `Errmine.notify`
+- Rails does not pass the request URL to the subscriber. Add `Errmine::Middleware` (below) to get `**URL:**` and `**Method:**` lines for controller errors
 
 ### Rack Middleware
 
@@ -133,6 +139,8 @@ require 'errmine'
 require 'errmine/middleware'
 use Errmine::Middleware
 ```
+
+In Rails 7+, a controller error reaches both the middleware and the Rails subscriber. The cooldown makes this one report: the middleware reports first, with its context, and the subscriber's report of the same error is skipped. With `cooldown = 0`, the error is reported twice, so one occurrence counts as two.
 
 Outside Rails, `require 'errmine'` does not load `Errmine::Middleware`. Require `errmine/middleware` before you use it. In Rails, the Railtie loads it.
 

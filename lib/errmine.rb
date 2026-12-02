@@ -41,7 +41,8 @@ module Errmine
     # @return [Integer] Cooldown period in seconds between same-error notifications
     attr_accessor :cooldown
 
-    # @return [Array<String, Symbol, Regexp>] Query parameter names whose values the middleware filters
+    # @return [Array<String, Symbol, Regexp>] Names of query parameters and Rails error context keys whose
+    #   values are filtered
     attr_accessor :filter_parameters
 
     # Initializes configuration with defaults from environment variables
@@ -64,6 +65,16 @@ module Errmine
     def valid?
       !redmine_url.nil? && !redmine_url.empty? &&
         !api_key.nil? && !api_key.empty?
+    end
+
+    # Checks if a parameter or context key name matches a configured filter
+    #
+    # @param name [String] the parameter or context key name
+    # @return [Boolean] true if the value under this name must be filtered
+    def filter_parameter?(name)
+      filter_parameters.any? do |filter|
+        filter.is_a?(Regexp) ? filter.match?(name) : name.downcase.include?(filter.to_s.downcase)
+      end
     end
   end
 

@@ -6,7 +6,7 @@ module Errmine
   # Rack middleware that catches exceptions and reports them to Redmine.
   # Re-raises the exception after reporting to allow normal error handling.
   class Middleware
-    # Replacement for the value of a filtered query parameter
+    # Replacement for the value of a filtered query parameter or Rails error context key
     FILTERED = '[FILTERED]'
 
     # Creates a new middleware instance
@@ -72,22 +72,13 @@ module Errmine
 
       pairs = query.split('&', -1).map do |pair|
         raw_key = pair.split('=', 2).first.to_s
-        filter_key?(URI.decode_www_form_component(raw_key)) ? "#{raw_key}=#{FILTERED}" : pair
+        name = URI.decode_www_form_component(raw_key)
+        Errmine.configuration.filter_parameter?(name) ? "#{raw_key}=#{FILTERED}" : pair
       end
 
       "#{path}?#{pairs.join('&')}"
     rescue ArgumentError, EncodingError
       "#{path}?#{FILTERED}"
-    end
-
-    # Checks if a query parameter name matches a configured filter
-    #
-    # @param key [String] the decoded parameter name
-    # @return [Boolean] true if the value of this parameter must be filtered
-    def filter_key?(key)
-      Errmine.configuration.filter_parameters.any? do |filter|
-        filter.is_a?(Regexp) ? filter.match?(key) : key.downcase.include?(filter.to_s.downcase)
-      end
     end
   end
 end

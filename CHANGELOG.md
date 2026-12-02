@@ -1,6 +1,7 @@
 # Errmine changelog
 
 ## 0.3.1 (Unreleased)
+- [Fix] Report the context that Rails passes to the Rails 7+ error subscriber, instead of only `:user` (Rails never passes `:url`): the controller class and action, the job class (without its arguments) and custom keys (e.g. from `Rails.error.set_context`). The value of each context key that matches `filter_parameters`, also in nested hashes and `ActionController::Parameters`, is replaced with `[FILTERED]`. `tags` and `assigned_to_id` from the Rails context are shown as lines and do not set the issue's tags or assignee. Issues from the subscriber now get these extra description lines.
 - [Fix] Include Redmine's validation errors in the warning for a failed request (e.g. `HTTP 422: Unprocessable Entity - Assignee is invalid` for an invalid `assigned_to_id`), instead of only the HTTP status.
 - [Fix] Read the occurrence count that follows the error's checksum in the issue subject, and keep that checksum, instead of the first bracket group that looks like one. An all-digit checksum (e.g. `[my-app][12345678][3]`) was read as the count, and an `app_name` of 8 hex characters (e.g. `deadbeef`) as the checksum.
 
