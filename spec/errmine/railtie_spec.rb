@@ -88,10 +88,16 @@ RSpec.describe Errmine::Railtie do
 
     before { allow(Errmine).to receive(:notify) }
 
-    it 'ignores handled errors' do
+    it 'ignores handled errors of severity :warning' do
       subscriber.report(error, handled: true, severity: :warning)
 
       expect(Errmine).not_to have_received(:notify)
+    end
+
+    it 'reports handled errors of severity :error' do
+      subscriber.report(error, handled: true, severity: :error)
+
+      expect(Errmine).to have_received(:notify).with(error, { severity: :error })
     end
 
     it 'passes url, user, source and severity' do
@@ -264,10 +270,64 @@ RSpec.describe Errmine::Railtie do
       expect_described('**Controller:** admin', '**Job:** nightly')
     end
 
-    it 'does not report handled errors' do
+    it 'does not report a handled error of the default :warning severity' do
       reporter.handle(context: { section: 'admin' }) { raise ArgumentError, 'boom' }
 
       expect(WebMock).not_to have_requested(:post, %r{redmine\.example\.com/issues\.json})
+    end
+
+    it 'reports a handled error of severity :error' do
+      reporter.handle(severity: :error) { raise ArgumentError, 'boom' }
+
+      expect_described('**Message:** boom', '**Severity:** error')
+    end
+
+    it 'reports a handled report of severity :error' do
+      reporter.report(sample_exception, handled: true, severity: :error)
+
+      expect_described('**Message:** Something went wrong', '**Severity:** error')
+    end
+
+    it 'reports an unexpected error of severity :error' do
+      reporter.unexpected('boom', severity: :error)
+
+      expect_described('**Message:** boom', '**Severity:** error')
+    end
+
+    it 'does not report Rails.error.report with its default severity' do
+      reporter.report(sample_exception)
+
+      expect(WebMock).not_to have_requested(:post, %r{redmine\.example\.com/issues\.json})
+    end
+
+    it 'does not report an unexpected error of the default :warning severity' do
+      reporter.unexpected('boom')
+
+      expect(WebMock).not_to have_requested(:post, %r{redmine\.example\.com/issues\.json})
+    end
+
+    it 'does not report a handled report of severity :info' do
+      reporter.report(sample_exception, handled: true, severity: :info)
+
+      expect(WebMock).not_to have_requested(:post, %r{redmine\.example\.com/issues\.json})
+    end
+
+    it 'does not report Active Job report: true reports' do
+      reporter.report(sample_exception, source: 'application.active_job')
+
+      expect(WebMock).not_to have_requested(:post, %r{redmine\.example\.com/issues\.json})
+    end
+
+    it 'reports unhandled reports of severity :warning' do
+      reporter.report(sample_exception, handled: false, severity: :warning)
+
+      expect_described('**Message:** Something went wrong', '**Severity:** warning')
+    end
+
+    it 'reports unhandled reports of severity :info' do
+      reporter.report(sample_exception, handled: false, severity: :info)
+
+      expect_described('**Message:** Something went wrong', '**Severity:** info')
     end
   end
 end

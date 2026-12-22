@@ -25,6 +25,9 @@ module Errmine
 
       # Called by Rails when an error is reported
       #
+      # Reports unhandled errors of any severity and handled errors of severity `:error`.
+      # Handled `:warning` and `:info` reports are ignored.
+      #
       # @param error [Exception] the reported error
       # @param handled [Boolean] whether the error was handled
       # @param severity [Symbol] the error severity
@@ -32,7 +35,7 @@ module Errmine
       # @param source [String, nil] the error source
       # @return [void]
       def report(error, handled:, severity:, context: {}, source: nil)
-        return if handled
+        return unless notifiable?(handled, severity)
 
         errmine_context = {}
         context.each do |key, value|
@@ -50,6 +53,15 @@ module Errmine
       end
 
       private
+
+      # Whether a report reaches Redmine for the given handled flag and severity
+      #
+      # @param handled [Boolean] whether the error was handled
+      # @param severity [Symbol] the error severity
+      # @return [Boolean] whether Errmine.notify should be called
+      def notifiable?(handled, severity)
+        !handled || severity == :error
+      end
 
       # Prepares a Rails context value for the issue
       #

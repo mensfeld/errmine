@@ -120,7 +120,7 @@ end
 
 Errmine automatically subscribes to Rails' error reporting API via a Railtie. Unhandled exceptions are reported automatically. No additional setup required.
 
-- Only unhandled reports are sent, whatever their severity. Handled reports are ignored: `Rails.error.handle`, `Rails.error.report` with its default `handled: true`, `Rails.error.unexpected` (in production), and Active Job `discard_on`/`retry_on` with `report: true`
+- Unhandled reports are sent whatever their severity. Handled reports are sent only when their severity is `:error`, for example `Rails.error.handle(severity: :error)`, `Rails.error.report(error, severity: :error)` or `Rails.error.unexpected(error, severity: :error)`. Handled reports of severity `:warning` or `:info` are ignored: `Rails.error.handle` and `Rails.error.report` with their default severity, `Rails.error.unexpected` with its default severity (in production), and Active Job `discard_on`/`retry_on` with `report: true`
 - The issue gets the context that Rails passes: `**Controller:**` with the controller class and action (for example `UsersController#show`), `**Job:**` with the job class (without its arguments), and one `**Key:** value` line for every other key, for example from `Rails.error.set_context` or `Rails.error.record(context: { section: 'admin' })`. It also gets `**Source:**` and `**Severity:**` lines
 - The value of each context key that matches `filter_parameters` is replaced with `[FILTERED]`, also for keys of nested hashes and `ActionController::Parameters` (for example `params: { user: { password: '...' } }`)
 - `tags` and `assigned_to_id` from the Rails context are shown as lines only: they do not set the issue's tags or assignee as they do in `Errmine.notify`
