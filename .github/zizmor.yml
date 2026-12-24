@@ -1,0 +1,8 @@
+# zizmor configuration (https://docs.zizmor.sh/configuration/).
+rules:
+  # zizmor wants local actions in GitHub's self-repository form
+  # (`uses: $/.github/actions/x`), but this repo's own Verify Action Pins check
+  # flags that line as an unpinned remote action. Local actions keep the `./`
+  # form, so the self-repository audit stays off.
+  self-repository:
+    disable: true
